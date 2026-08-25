@@ -11,6 +11,7 @@ import {
 } from "@/lib/achievements";
 import { Lock, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ShareButton } from "@/components/share-button";
 
 export const Route = createFileRoute("/achievements")({
   head: () => ({
@@ -56,11 +57,23 @@ function Achievements() {
   return (
     <MobileShell>
       <div className="space-y-4">
-        <header>
-          <h1 className="text-2xl font-bold tracking-tight">Achievements</h1>
-          <p className="text-sm text-muted-foreground">
-            {unlockedCount} of {achievements.length} unlocked
-          </p>
+        <header className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Achievements</h1>
+            <p className="text-sm text-muted-foreground">
+              {unlockedCount} of {achievements.length} unlocked
+            </p>
+          </div>
+          <ShareButton
+            title="Achievements"
+            lines={[
+              { label: "Unlocked", value: `${unlockedCount} / ${achievements.length}`, accent: true },
+              ...achievements
+                .filter((a) => a.unlocked)
+                .map((a) => ({ label: a.title, value: "✓" })),
+            ]}
+            label="Share"
+          />
         </header>
 
         <Card className="border-border">

@@ -1,51 +1,71 @@
 import {
   type ChallengeData,
+  type ChallengeConfig,
+  type GoalDef,
   getDayRecord,
+  getGoalEntry,
+  getGoalStatus,
   isDayCompleted,
   getStreaks,
+  parseDateKey,
   toDateKey,
 } from "./storage";
 
+export type GoalTotal = {
+  id: string;
+  name: string;
+  icon: string;
+  target: number;
+  total: number; // summed value across the challenge
+  daysCompleted: number; // days this goal was met
+};
+
 export type ChallengeTotals = {
   completedDays: number;
-  exerciseMinutes: number;
-  germanMinutes: number;
-  businessDays: number;
   savings: number;
   currentStreak: number;
   longestStreak: number;
+  goals: GoalTotal[];
 };
 
-export function getChallengeTotals(data: ChallengeData, todayKey = toDateKey(new Date())): ChallengeTotals {
-  let completedDays = 0;
-  let exerciseMinutes = 0;
-  let germanMinutes = 0;
-  let businessDays = 0;
-  let savings = 0;
+/** Compute challenge-wide totals up to (and including) today. */
+export function getChallengeTotals(
+  data: ChallengeData,
+  todayKey: string = toDateKey(new Date()),
+): ChallengeTotals {
+  const goalTotals: Record<string, GoalTotal> = {};
+  for (const g of data.config.goals) {
+    goalTotals[g.id] = { id: g.id, name: g.name, icon: g.icon, target: g.target, total: 0, daysCompleted: 0 };
+  }
 
+  let completedDays = 0;
+  let savings = 0;
+  const savingsGoal = data.config.goals.find((g) => g.savings);
+
+  const start = parseDateKey(data.config.startDate);
   for (let i = 1; i <= 365; i++) {
-    const d = new Date(data.config.startDate + "T00:00:00");
+    const d = new Date(start);
     d.setDate(d.getDate() + (i - 1));
     const key = toDateKey(d);
     if (key > todayKey) break;
     const record = getDayRecord(data, key);
-    exerciseMinutes += record.exerciseMinutes || 0;
-    germanMinutes += record.germanMinutes || 0;
-    savings += record.savingsAmount || 0;
-    if (record.businessCompleted) businessDays += 1;
+    const status = getGoalStatus(record, data.config);
+    for (const g of data.config.goals) {
+      const entry = getGoalEntry(record, g.id);
+      goalTotals[g.id].total += entry.value ?? 0;
+      if (status[g.id]) goalTotals[g.id].daysCompleted += 1;
+    }
+    if (savingsGoal) savings += getGoalEntry(record, savingsGoal.id).value ?? 0;
     if (isDayCompleted(record, data.config)) completedDays += 1;
   }
 
   const streaks = getStreaks(data, todayKey);
-
   return {
     completedDays,
-    exerciseMinutes,
-    germanMinutes,
-    businessDays,
     savings,
     currentStreak: streaks.current,
     longestStreak: streaks.longest,
+    goals: data.config.goals.map((g) => goalTotals[g.id]),
   };
 }
 
@@ -54,7 +74,7 @@ export type Achievement = {
   emoji: string;
   title: string;
   description: string;
-  group: "Milestones" | "Streaks" | "Exercise" | "German" | "Savings";
+  group: "Milestones" | "Streaks" | "Savings";
   progress: number; // 0..1
   current: number;
   goal: number;
@@ -74,34 +94,22 @@ function make(
   return { id, emoji, title, description, group, progress, current, goal, unlocked: current >= goal };
 }
 
+/** The 8 achievements defined in ARD Section 12. */
 export function getAchievements(totals: ChallengeTotals): Achievement[] {
-  const exerciseHours = totals.exerciseMinutes / 60;
-  const germanHours = totals.germanMinutes / 60;
-
   return [
     make("first-day", "🏁", "First Day", "Complete Day 1", "Milestones", totals.completedDays, 1),
-    make("days-30", "📅", "30 Days", "Complete 30 challenge days", "Milestones", totals.completedDays, 30),
-    make("days-100", "🏆", "100 Days", "Complete 100 challenge days", "Milestones", totals.completedDays, 100),
-    make("days-365", "👑", "365 Days Completed", "Complete all 365 days", "Milestones", totals.completedDays, 365),
-
     make("streak-7", "🔥", "7-Day Streak", "7 perfect days in a row", "Streaks", totals.longestStreak, 7),
     make("streak-30", "🔥", "30-Day Streak", "30 perfect days in a row", "Streaks", totals.longestStreak, 30),
-
-    make("exercise-100", "💪", "100 Exercise Hours", "Log 100 hours of exercise", "Exercise", exerciseHours, 100),
-    make("german-100", "🇩🇪", "100 German Hours", "Log 100 hours of German study", "German", germanHours, 100),
-
+    make("days-100", "🏆", "100 Days", "Complete 100 challenge days", "Milestones", totals.completedDays, 100),
     make("savings-10k", "💰", "৳10,000 Saved", "Reach ৳10,000 in savings", "Savings", totals.savings, 10000),
     make("savings-50k", "💰", "৳50,000 Saved", "Reach ৳50,000 in savings", "Savings", totals.savings, 50000),
     make("savings-100k", "💰", "৳100,000 Saved", "Reach ৳100,000 in savings", "Savings", totals.savings, 100000),
+    make("days-365", "👑", "365 Days Completed", "Complete all 365 days", "Milestones", totals.completedDays, 365),
   ];
 }
 
 export function formatAchievementProgress(a: Achievement): string {
   const fmt = (n: number) =>
-    a.group === "Savings"
-      ? `৳${Math.round(n).toLocaleString("en-BD")}`
-      : a.group === "Exercise" || a.group === "German"
-        ? `${n.toFixed(n < 10 ? 1 : 0)} hr`
-        : `${Math.floor(n)}`;
+    a.group === "Savings" ? `৳${Math.round(n).toLocaleString("en-BD")}` : `${Math.floor(n)}`;
   return `${fmt(Math.min(a.current, a.goal))} / ${fmt(a.goal)}`;
 }

@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { DayDetailSheet } from "@/components/day-detail-sheet";
+import { GoalIcon } from "@/components/goal-icon";
 import { cn } from "@/lib/utils";
 import {
   useChallengeData,
@@ -13,7 +14,8 @@ import {
   getDayRecord,
   getDayProgress,
   getGoalStatus,
-  formatCurrency,
+  getGoalEntry,
+  formatGoalSummary,
   formatDateLabel,
 } from "@/lib/storage";
 
@@ -23,8 +25,7 @@ export const Route = createFileRoute("/history")({
       { title: "Daily History — Challenge 365" },
       {
         name: "description",
-        content:
-          "Browse a detailed day-by-day history of exercise, German study, business work and savings, and edit any past day.",
+        content: "Browse a detailed day-by-day history of every goal and edit any past day.",
       },
       { property: "og:title", content: "Daily History — Challenge 365" },
       { property: "og:description", content: "Every logged day of your 365-day challenge in detail." },
@@ -100,7 +101,6 @@ function HistoryPage() {
           </Link>
         </header>
 
-
         <div className="flex gap-2 overflow-x-auto pb-1">
           {FILTERS.map((f) => (
             <Button
@@ -119,88 +119,63 @@ function HistoryPage() {
           <p className="py-10 text-center text-sm text-muted-foreground">No days to show yet.</p>
         ) : (
           <div className="space-y-3">
-            {visible.map((d) => {
-              const germanHours = Math.floor(d.record.germanMinutes / 60);
-              const germanMins = d.record.germanMinutes % 60;
-              return (
-                <Card
-                  key={d.date}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setSelected(d.date)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") setSelected(d.date);
-                  }}
-                  className={cn(
-                    "cursor-pointer border border-border transition-colors hover:border-primary/50",
-                    d.isToday && "ring-2 ring-blue-500/40",
-                  )}
-                >
-                  <CardContent className="space-y-3 py-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-base font-bold">
-                          Day {String(d.dayNumber).padStart(3, "0")}
-                          {d.isToday && <span className="ml-2 text-xs font-medium text-blue-500">Today</span>}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{formatDateLabel(d.date)}</p>
-                      </div>
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-xs font-semibold",
-                          d.progress === 100
-                            ? "bg-emerald-500/15 text-emerald-500"
-                            : d.progress > 0
-                              ? "bg-amber-400/20 text-amber-500"
-                              : "bg-red-500/15 text-red-500",
-                        )}
-                      >
-                        {d.progress}%
-                      </span>
-                    </div>
-
-                    <Progress value={d.progress} className="h-1.5" />
-
-                    <ul className="space-y-1 text-sm">
-                      <GoalLine
-                        emoji="🏋️"
-                        label="Exercise"
-                        value={`${d.record.exerciseMinutes} min`}
-                        done={d.status.exercise}
-                      />
-                      <GoalLine
-                        emoji="🇩🇪"
-                        label="German"
-                        value={germanMins ? `${germanHours} hr ${germanMins} min` : `${germanHours} hr`}
-                        done={d.status.german}
-                      />
-                      <GoalLine
-                        emoji="💼"
-                        label="Business"
-                        value={d.status.business ? "Completed" : "Not done"}
-                        done={d.status.business}
-                      />
-                      <GoalLine
-                        emoji="💰"
-                        label="Savings"
-                        value={formatCurrency(d.record.savingsAmount)}
-                        done={d.status.savings}
-                      />
-                    </ul>
-
-                    {d.record.businessNote?.trim() && (
-                      <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-                        {d.record.businessNote}
+            {visible.map((d) => (
+              <Card
+                key={d.date}
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelected(d.date)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") setSelected(d.date);
+                }}
+                className={cn(
+                  "cursor-pointer border border-border transition-colors hover:border-primary/50",
+                  d.isToday && "ring-2 ring-blue-500/40",
+                )}
+              >
+                <CardContent className="space-y-3 py-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-base font-bold">
+                        Day {String(d.dayNumber).padStart(3, "0")}
+                        {d.isToday && <span className="ml-2 text-xs font-medium text-blue-500">Today</span>}
                       </p>
-                    )}
+                      <p className="text-xs text-muted-foreground">{formatDateLabel(d.date)}</p>
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-xs font-semibold",
+                        d.progress === 100
+                          ? "bg-emerald-500/15 text-emerald-500"
+                          : d.progress > 0
+                            ? "bg-amber-400/20 text-amber-500"
+                            : "bg-red-500/15 text-red-500",
+                      )}
+                    >
+                      {d.progress}%
+                    </span>
+                  </div>
 
-                    {d.progress === 100 && (
-                      <p className="text-sm font-semibold text-emerald-500">DAY COMPLETED ✓</p>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
+                  <Progress value={d.progress} className="h-1.5" />
+
+                  <ul className="space-y-1 text-sm">
+                    {data.config.goals.map((goal) => (
+                      <GoalLine
+                        key={goal.id}
+                        iconKey={goal.icon}
+                        label={goal.name}
+                        value={formatGoalSummary(goal, getGoalEntry(d.record, goal.id))}
+                        done={d.status[goal.id]}
+                      />
+                    ))}
+                  </ul>
+
+                  {d.progress === 100 && (
+                    <p className="text-sm font-semibold text-emerald-500">DAY COMPLETED ✓</p>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
           </div>
         )}
       </div>
@@ -211,20 +186,21 @@ function HistoryPage() {
 }
 
 function GoalLine({
-  emoji,
+  iconKey,
   label,
   value,
   done,
 }: {
-  emoji: string;
+  iconKey: string;
   label: string;
   value: string;
   done: boolean;
 }) {
   return (
     <li className="flex items-center justify-between">
-      <span className="text-muted-foreground">
-        <span aria-hidden="true">{emoji}</span> {label}
+      <span className="flex items-center gap-2 text-muted-foreground">
+        <GoalIcon icon={iconKey} className="h-4 w-4" />
+        {label}
       </span>
       <span className={cn("font-medium", done ? "text-emerald-500" : "text-foreground")}>
         {value} {done ? "✓" : ""}
