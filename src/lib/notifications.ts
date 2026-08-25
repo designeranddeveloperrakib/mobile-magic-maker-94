@@ -1,20 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   getDayRecord,
-  getGoalStatus,
+  getGoalEntry,
+  isGoalDone,
   toDateKey,
   useChallengeData,
-  type ReminderKey,
 } from "@/lib/storage";
-
-export const REMINDER_LABELS: Record<ReminderKey, { title: string; body: string }> = {
-  exercise: { title: "🏋️ Exercise time", body: "Get your 60 minutes in today." },
-  german: { title: "🇩🇪 German learning", body: "Time for your 3 hours of German." },
-  business: { title: "💼 Business", body: "Did you work on your business today?" },
-  savings: { title: "💰 Savings", body: "Put aside today's ৳300." },
-};
-
-export const REMINDER_ORDER: ReminderKey[] = ["exercise", "german", "business", "savings"];
 
 const FIRED_KEY = "challenge365-reminders-fired";
 
@@ -43,7 +34,7 @@ function readFired(): Record<string, string> {
   }
 }
 
-function markFired(key: ReminderKey, date: string) {
+function markFired(key: string, date: string) {
   const fired = readFired();
   fired[key] = date;
   try {
@@ -59,16 +50,15 @@ function nowHm(d: Date): string {
 
 /**
  * Fires local reminders while the app is open. A reminder fires at most once per
- * day, only if enabled, permission is granted, and the goal is not yet completed.
+ * day per goal, only if enabled, permission is granted, and the goal is not yet
+ * completed.
  */
 export function useReminderScheduler() {
   const { data, hydrated } = useChallengeData();
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (!notificationsSupported()) return;
-    const settings = data.settings;
-    if (!settings.notificationsEnabled) return;
+    if (!hydrated || !notificationsSupported()) return;
+    if (!data.settings.notificationsEnabled) return;
 
     const tick = () => {
       if (Notification.permission !== "granted") return;
@@ -76,19 +66,19 @@ export function useReminderScheduler() {
       const today = toDateKey(now);
       const current = nowHm(now);
       const record = getDayRecord(data, today);
-      const status = getGoalStatus(record, data.config);
       const fired = readFired();
 
-      for (const key of REMINDER_ORDER) {
-        if (!settings.reminderEnabled[key]) continue;
-        if (status[key]) continue;
-        if (settings.reminderTimes[key] !== current) continue;
-        if (fired[key] === today) continue;
-        markFired(key, today);
+      for (const goal of data.config.goals) {
+        if (!data.settings.reminderEnabled[goal.id]) continue;
+        const entry = getGoalEntry(record, goal.id);
+        if (isGoalDone(goal, entry)) continue;
+        if (data.settings.reminderTimes[goal.id] !== current) continue;
+        if (fired[goal.id] === today) continue;
+        markFired(goal.id, today);
         try {
-          new Notification(REMINDER_LABELS[key].title, {
-            body: REMINDER_LABELS[key].body,
-            tag: `challenge365-${key}-${today}`,
+          new Notification(goal.name, {
+            body: `Don't forget your daily ${goal.name.toLowerCase()} goal.`,
+            tag: `challenge365-${goal.id}-${today}`,
           });
         } catch {
           // ignore

@@ -2,11 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MobileShell } from "@/components/mobile-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { ShareButton } from "@/components/share-button";
 import {
   formatCurrency,
   toDateKey,
   dayNumberForDate,
   useChallengeData,
+  getTotalSavings,
+  getSavingsTarget,
+  getSavingsGoal,
+  getGoalEntry,
 } from "@/lib/storage";
 import { PiggyBank, Target, TrendingUp, Flag } from "lucide-react";
 
@@ -16,14 +21,10 @@ export const Route = createFileRoute("/savings")({
       { title: "Savings Tracker — Challenge 365" },
       {
         name: "description",
-        content:
-          "Track your daily ৳300 savings, total saved, milestones and progress toward the ৳109,500 Challenge 365 goal.",
+        content: "Track your daily savings, total saved, milestones and progress toward your Challenge 365 goal.",
       },
       { property: "og:title", content: "Savings Tracker — Challenge 365" },
-      {
-        property: "og:description",
-        content: "Total saved, milestones and average daily savings for your 365-day challenge.",
-      },
+      { property: "og:description", content: "Total saved, milestones and average daily savings for your 365-day challenge." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -37,14 +38,18 @@ function SavingsPage() {
   const { data, hydrated } = useChallengeData();
   const todayKey = toDateKey(new Date());
 
-  const records = Object.values(data.records);
-  const totalSaved = records.reduce((sum, r) => sum + (r.savingsAmount || 0), 0);
-  const finalTarget = data.config.savingsTarget * 365;
+  const savingsGoal = getSavingsGoal(data.config);
+  const totalSaved = getTotalSavings(data, todayKey);
+  const finalTarget = getSavingsTarget(data);
+  const dailyTarget = savingsGoal?.target ?? 0;
 
   const dayNumber = Math.min(365, Math.max(1, dayNumberForDate(data.config.startDate, todayKey)));
-  const daysWithSavings = records.filter((r) => (r.savingsAmount || 0) > 0).length;
+  const recordsWithSavings = Object.values(data.records).filter(
+    (r) => savingsGoal && (getGoalEntry(r, savingsGoal.id).value ?? 0) > 0,
+  );
+  const daysWithSavings = recordsWithSavings.length;
   const averageDaily = dayNumber > 0 ? totalSaved / dayNumber : 0;
-  const expectedSoFar = data.config.savingsTarget * dayNumber;
+  const expectedSoFar = dailyTarget * dayNumber;
   const ahead = totalSaved - expectedSoFar;
 
   const pctFinal = finalTarget > 0 ? Math.min(100, (totalSaved / finalTarget) * 100) : 0;
@@ -52,14 +57,24 @@ function SavingsPage() {
 
   if (!hydrated) return <MobileShell><div className="h-40" /></MobileShell>;
 
+  const shareLines = [
+    { label: "Total saved", value: formatCurrency(totalSaved), accent: true },
+    { label: "Final target", value: formatCurrency(finalTarget) },
+    { label: "Progress", value: `${pctFinal.toFixed(1)}%` },
+    { label: "Day", value: `${dayNumber} / 365` },
+  ];
+
   return (
     <MobileShell>
       <div className="space-y-4">
-        <header>
-          <h1 className="text-2xl font-bold tracking-tight">Savings</h1>
-          <p className="text-sm text-muted-foreground">
-            {formatCurrency(data.config.savingsTarget)} / day × 365 = {formatCurrency(finalTarget)}
-          </p>
+        <header className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Savings</h1>
+            <p className="text-sm text-muted-foreground">
+              {formatCurrency(dailyTarget)} / day × 365 = {formatCurrency(finalTarget)}
+            </p>
+          </div>
+          <ShareButton title="Savings" lines={shareLines} label="Share" />
         </header>
 
         <Card className="border-border bg-primary text-primary-foreground">
@@ -69,9 +84,7 @@ function SavingsPage() {
               Total Saved
             </div>
             <p className="text-4xl font-bold tabular-nums">{formatCurrency(totalSaved)}</p>
-            <p className="text-xs opacity-80">
-              {pctFinal.toFixed(1)}% of {formatCurrency(finalTarget)}
-            </p>
+            <p className="text-xs opacity-80">{pctFinal.toFixed(1)}% of {formatCurrency(finalTarget)}</p>
             <Progress value={pctFinal} className="h-2 bg-primary-foreground/20" />
           </CardContent>
         </Card>
@@ -140,23 +153,23 @@ function SavingsPage() {
             <CardTitle className="text-base">Recent Savings</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {records.filter((r) => r.savingsAmount > 0).length === 0 ? (
+            {!savingsGoal || recordsWithSavings.length === 0 ? (
               <p className="text-sm text-muted-foreground">No savings recorded yet.</p>
             ) : (
-              records
-                .filter((r) => r.savingsAmount > 0)
+              recordsWithSavings
                 .sort((a, b) => (a.date < b.date ? 1 : -1))
                 .slice(0, 10)
                 .map((r) => {
                   const dn = dayNumberForDate(data.config.startDate, r.date);
-                  const met = r.savingsAmount >= data.config.savingsTarget;
+                  const amount = getGoalEntry(r, savingsGoal.id).value ?? 0;
+                  const met = amount >= dailyTarget;
                   return (
                     <div key={r.date} className="flex items-center justify-between text-sm">
                       <span className="text-muted-foreground">
                         Day {String(dn).padStart(3, "0")} · {r.date}
                       </span>
                       <span className={met ? "font-medium text-emerald-600 dark:text-emerald-400" : "font-medium"}>
-                        {formatCurrency(r.savingsAmount)}
+                        {formatCurrency(amount)}
                       </span>
                     </div>
                   );

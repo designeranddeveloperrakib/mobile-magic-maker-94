@@ -4,9 +4,11 @@ import { Confetti } from "@/components/confetti";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
+import { ShareButton } from "@/components/share-button";
+import { GoalIcon } from "@/components/goal-icon";
 import { getChallengeTotals } from "@/lib/achievements";
 import { formatCurrency, useChallengeData, formatDateLabel, dateForDayNumber } from "@/lib/storage";
-import { Dumbbell, Languages, Briefcase, PiggyBank, Flame } from "lucide-react";
+import { Flame, Trophy } from "lucide-react";
 
 export const Route = createFileRoute("/complete")({
   component: CompletePage,
@@ -15,7 +17,7 @@ export const Route = createFileRoute("/complete")({
       { title: "Challenge 365 Completed — Final Results" },
       {
         name: "description",
-        content: "Your final Challenge 365 results: exercise hours, German study hours, business days, total savings and longest streak.",
+        content: "Your final Challenge 365 results: per-goal totals, total savings and longest streak.",
       },
       { property: "og:title", content: "Challenge 365 Completed" },
       { property: "og:description", content: "365 days of discipline — see the final results." },
@@ -67,20 +69,14 @@ function CompletePage() {
     );
   }
 
-  const stats = [
-    {
-      icon: Dumbbell,
-      label: "Total Exercise",
-      value: `${Math.round(totals.exerciseMinutes / 60).toLocaleString("en-BD")} hours`,
-    },
-    {
-      icon: Languages,
-      label: "German Learning",
-      value: `${Math.round(totals.germanMinutes / 60).toLocaleString("en-BD")} hours`,
-    },
-    { icon: Briefcase, label: "Business Days", value: `${totals.businessDays} days` },
-    { icon: PiggyBank, label: "Total Savings", value: formatCurrency(Math.round(totals.savings)) },
-    { icon: Flame, label: "Longest Streak", value: `${totals.longestStreak} days` },
+  const shareLines = [
+    { label: "Days", value: "365 / 365", accent: true },
+    ...totals.goals.map((g) => ({
+      label: g.name,
+      value: g.icon === "piggybank" ? formatCurrency(g.total) : `${g.daysCompleted} days`,
+    })),
+    { label: "Longest streak", value: `${totals.longestStreak} days` },
+    { label: "Total savings", value: formatCurrency(Math.round(totals.savings)) },
   ];
 
   return (
@@ -99,23 +95,48 @@ function CompletePage() {
           </CardContent>
         </Card>
 
+        <div className="flex justify-end">
+          <ShareButton title="Challenge 365 Completed" lines={shareLines} label="Share results" />
+        </div>
+
         <section className="grid gap-3">
-          {stats.map((s) => {
-            const Icon = s.icon;
-            return (
-              <Card key={s.label} className="border border-border">
-                <CardContent className="flex items-center gap-3 p-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs uppercase tracking-wider text-muted-foreground">{s.label}</p>
-                    <p className="text-xl font-bold leading-tight">{s.value}</p>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+          {totals.goals.map((g) => (
+            <Card key={g.id} className="border border-border">
+              <CardContent className="flex items-center gap-3 p-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <GoalIcon icon={g.icon} className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">{g.name}</p>
+                  <p className="text-xl font-bold leading-tight">
+                    {g.icon === "piggybank" ? formatCurrency(g.total) : `${g.daysCompleted} days`}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+          <Card className="border border-border">
+            <CardContent className="flex items-center gap-3 p-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Flame className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Longest Streak</p>
+                <p className="text-xl font-bold leading-tight">{totals.longestStreak} days</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border border-border">
+            <CardContent className="flex items-center gap-3 p-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Trophy className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Savings</p>
+                <p className="text-xl font-bold leading-tight">{formatCurrency(Math.round(totals.savings))}</p>
+              </div>
+            </CardContent>
+          </Card>
         </section>
 
         <Card className="border border-primary/40 bg-primary/5">

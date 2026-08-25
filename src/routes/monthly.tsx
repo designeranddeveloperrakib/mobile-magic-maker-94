@@ -3,15 +3,20 @@ import { useMemo } from "react";
 import { MobileShell } from "@/components/mobile-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { ShareButton } from "@/components/share-button";
+import { GoalIcon } from "@/components/goal-icon";
 import {
   useChallengeData,
   toDateKey,
   dateForDayNumber,
   getDayRecord,
   getGoalStatus,
+  getGoalEntry,
   isDayCompleted,
+  getStreaks,
   formatCurrency,
   parseDateKey,
+  getSavingsGoal,
 } from "@/lib/storage";
 
 export const Route = createFileRoute("/monthly")({
@@ -20,8 +25,7 @@ export const Route = createFileRoute("/monthly")({
       { title: "Monthly Report — Challenge 365" },
       {
         name: "description",
-        content:
-          "Month-by-month summaries of completed days, exercise hours, German study hours, business days and total savings.",
+        content: "Month-by-month summaries of completed days, goal performance, savings and streaks.",
       },
       { property: "og:title", content: "Monthly Report — Challenge 365" },
       { property: "og:description", content: "Monthly progress summaries for your 365-day challenge." },
@@ -37,17 +41,18 @@ type MonthSummary = {
   label: string;
   daysElapsed: number;
   completedDays: number;
-  exerciseMinutes: number;
-  germanMinutes: number;
-  businessDays: number;
+  missedDays: number;
   savings: number;
+  goalDays: Record<string, number>;
 };
 
 function MonthlyPage() {
   const { data, hydrated } = useChallengeData();
   const todayKey = toDateKey(new Date());
+  const streaks = getStreaks(data, todayKey);
+  const savingsGoal = getSavingsGoal(data.config);
 
-  const months = useMemo(() => {
+  const months = useMemo<MonthSummary[]>(() => {
     const map = new Map<string, MonthSummary>();
     for (let dayNumber = 1; dayNumber <= 365; dayNumber++) {
       const date = dateForDayNumber(data.config.startDate, dayNumber);
@@ -60,24 +65,22 @@ function MonthlyPage() {
           label: parseDateKey(date).toLocaleDateString("en-GB", { month: "long", year: "numeric" }),
           daysElapsed: 0,
           completedDays: 0,
-          exerciseMinutes: 0,
-          germanMinutes: 0,
-          businessDays: 0,
+          missedDays: 0,
           savings: 0,
+          goalDays: Object.fromEntries(data.config.goals.map((g) => [g.id, 0])),
         };
         map.set(key, month);
       }
       const record = getDayRecord(data, date);
       const status = getGoalStatus(record, data.config);
       month.daysElapsed += 1;
-      month.exerciseMinutes += record.exerciseMinutes;
-      month.germanMinutes += record.germanMinutes;
-      month.savings += record.savingsAmount;
-      if (status.business) month.businessDays += 1;
       if (isDayCompleted(record, data.config)) month.completedDays += 1;
+      else month.missedDays += 1;
+      if (savingsGoal) month.savings += getGoalEntry(record, savingsGoal.id).value ?? 0;
+      for (const g of data.config.goals) if (status[g.id]) month.goalDays[g.id] += 1;
     }
     return [...map.values()].reverse();
-  }, [data, todayKey]);
+  }, [data, todayKey, savingsGoal]);
 
   if (!hydrated) {
     return (
@@ -87,21 +90,41 @@ function MonthlyPage() {
     );
   }
 
+  const totalCompleted = months.reduce((s, m) => s + m.completedDays, 0);
+  const overall = Math.round((totalCompleted / 365) * 100);
+
+  const shareLines = [
+    { label: "Completed days", value: `${totalCompleted}`, accent: true },
+    { label: "Overall progress", value: `${overall}%` },
+    { label: "Current streak", value: `${streaks.current} days` },
+    { label: "Longest streak", value: `${streaks.longest} days` },
+  ];
+
   return (
     <MobileShell>
       <div className="space-y-5">
-        <header className="flex items-end justify-between gap-2">
+        <header className="flex items-start justify-between gap-2">
           <div className="space-y-1">
             <h1 className="text-2xl font-bold tracking-tight">Monthly Report</h1>
             <p className="text-sm text-muted-foreground">Your progress summarised month by month.</p>
           </div>
+          <ShareButton title="Monthly Progress" lines={shareLines} label="Share" />
+        </header>
+
+        <div className="flex gap-2">
+          <Link
+            to="/weekly"
+            className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            Weekly
+          </Link>
           <Link
             to="/history"
             className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
             History
           </Link>
-        </header>
+        </div>
 
         {months.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
@@ -130,10 +153,23 @@ function MonthlyPage() {
                     </div>
 
                     <dl className="grid grid-cols-2 gap-3">
-                      <Item label="🏋️ Exercise" value={`${(m.exerciseMinutes / 60).toFixed(1)} hours`} />
-                      <Item label="🇩🇪 German" value={`${(m.germanMinutes / 60).toFixed(1)} hours`} />
-                      <Item label="💼 Business" value={`${m.businessDays} days`} />
-                      <Item label="💰 Savings" value={formatCurrency(m.savings)} />
+                      {data.config.goals.map((g) => (
+                        <div key={g.id} className="rounded-xl border border-border px-3 py-2">
+                          <dt className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <GoalIcon icon={g.icon} className="h-3.5 w-3.5" />
+                            {g.name}
+                          </dt>
+                          <dd className="text-sm font-semibold">
+                            {m.goalDays[g.id]} / {m.daysElapsed} days
+                          </dd>
+                        </div>
+                      ))}
+                      {savingsGoal && (
+                        <div className="rounded-xl border border-border px-3 py-2">
+                          <dt className="text-[11px] text-muted-foreground">💰 Savings</dt>
+                          <dd className="text-sm font-semibold">{formatCurrency(m.savings)}</dd>
+                        </div>
+                      )}
                     </dl>
                   </CardContent>
                 </Card>
@@ -143,14 +179,5 @@ function MonthlyPage() {
         )}
       </div>
     </MobileShell>
-  );
-}
-
-function Item({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-border px-3 py-2">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-semibold">{value}</dd>
-    </div>
   );
 }
