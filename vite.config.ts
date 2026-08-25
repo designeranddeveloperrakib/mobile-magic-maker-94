@@ -12,4 +12,8 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    // Allow the Base44 preview's external hostname (changes per environment) in dev.
+    server: { allowedHosts: true },
+  },
 });

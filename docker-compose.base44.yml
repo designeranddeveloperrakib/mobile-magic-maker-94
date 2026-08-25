@@ -1,0 +1,28 @@
+services:
+  web:
+    image: oven/bun:1.2
+    working_dir: /app
+    environment:
+      - NODE_ENV=development
+      - BASE44_PUBLIC_HOST_SUFFIX=${BASE44_PUBLIC_HOST_SUFFIX}
+      # Vite dev server: bind all interfaces, run on the preview port
+      - HOST=0.0.0.0
+      - PORT=3000
+    env_file:
+      - /run/base44/app.env
+    volumes:
+      - ./:/app
+      # keep installed deps in a named volume so they survive container rebuilds
+      - bun_cache:/root/.bun
+    ports:
+      - "3000:3000"
+    command: sh -c "bun install && bun run dev -- --host 0.0.0.0 --port 3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+volumes:
+  bun_cache:
